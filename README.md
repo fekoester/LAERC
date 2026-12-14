@@ -1,16 +1,51 @@
 # LAERC – Layered Attention-Enhanced Reservoir Language Model
 
+**A GPT-2-tokenized language model with no self-attention: frozen random reservoirs carry the context, and small learned readouts decide what to use.**
+
+[![CI](https://github.com/fekoester/LAERC/actions/workflows/ci.yml/badge.svg)](https://github.com/fekoester/LAERC/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
+[![PyTorch 2.x](https://img.shields.io/badge/PyTorch-2.x-ee4c2c.svg)](https://pytorch.org)
+[![arXiv](https://img.shields.io/badge/arXiv-2507.15779-b31b1b.svg)](https://arxiv.org/abs/2507.15779)
+
+<p align="center">
+  <img src="results/owt_5m_t4/val_curves.png" width="680" alt="LAERC vs GPT validation loss on OpenWebText">
+  <br>
+  <em>OpenWebText, GPT-2 BPE, context 1024, ~4.7M non-embedding parameters each, one Kaggle T4. The reservoir model learns
+  faster early on; the GPT overtakes it after ~33M tokens. Details in <a href="#results-openwebtext-5m-non-embedding-parameters-context-1024-kaggle-t4-v06">Results</a>.</em>
+</p>
+
 LAERC is a small PyTorch language model built from **frozen random reservoirs** and a learned, **content-dependent readout**. There are no self-attention layers. Each layer instead has:
 - a fixed random recurrent network (the reservoir) that carries the context
 - a learned MLP and gate that decide, token by token, *what* to take from the reservoir state
 
 That readout is the "attention": the model attends to features of a high-dimensional, fading memory of the past, not to individual past tokens.
 
+<p align="center">
+  <img src="docs/media/laerc_block.png" width="760" alt="Diagram of one LAERC block">
+</p>
+
+**Why:** reservoir computing trains only a readout on top of a fixed dynamical system, which is cheap and works with
+physical hardware. This repo tests how far that idea goes as a language model, and how it compares with a GPT of the
+same size under identical conditions. It is the code base for the LAERC experiments in Köster & Uchida,
+*Reservoir Computing as a Language Model* ([arXiv:2507.15779](https://arxiv.org/abs/2507.15779)).
+
 The repo has a `laerc` package (model, training with validation and resuming, memmapped data) and scripts to:
 - tokenize text with the GPT-2 tokenizer
 - train
 - sample with carried reservoir state
 - benchmark against simple baselines
+
+## Quick start
+
+```bash
+git clone https://github.com/fekoester/LAERC.git && cd LAERC && pip install -e .
+mkdir -p data/raw && curl -L https://raw.githubusercontent.com/fekoester/Shakespeare_Res/main/data/shakespeare.txt -o data/raw/shakespeare.txt
+python scripts/prepare_bpe_tokens.py --raw_dir data/raw --out_dir data/shakespeare_bpe1024 --vocab_size 1024
+python scripts/train_openwebtext.py --data_dir data/shakespeare_bpe1024 --seq 128 --emb 48 --layers 4 --batch 16 --epochs 10 --steps_per_epoch 1000 --lr 3e-3
+```
+
+Full instructions (GPT-2 tokens, sampling, free Kaggle/Colab GPUs, OpenWebText) are in [Installation](#installation) and below.
 
 ## The model
 
@@ -101,7 +136,7 @@ This uses the same data and tokenizer as the LAERC experiments in Köster & Uchi
 
 Raw logs are in [`results/owt_5m_t4/`](results/owt_5m_t4/).
 
-![OpenWebText validation curves](results/owt_5m_t4/val_curves.png)
+(Plotted at the top of this page.)
 
 | model | non-embedding params | total (tied embedding) | val loss (nats/token) | val ppl | bits/char | wall time |
 |---|---|---|---|---|---|---|
@@ -365,3 +400,32 @@ Sampling options are `--temperature`, `--top_k`, `--top_p`, `--seed` and `--num_
   - bf16 autocast on CUDA
   - `tiktoken` added to the requirements
 - **New:** pyproject, a benchmark against an FFN-only model and a small GPT, tests and CI.
+
+## Citation
+
+If you use this code, please cite:
+
+```bibtex
+@article{koester2026reservoir,
+  title   = {Reservoir Computing as a Language Model},
+  author  = {K{\"o}ster, Felix and Uchida, Atsushi},
+  journal = {Physical Review Applied},
+  volume  = {26},
+  pages   = {024051},
+  year    = {2026},
+  doi     = {10.1103/sd11-x3ny},
+  note    = {arXiv:2507.15779}
+}
+```
+
+## Related projects
+
+- [Shakespeare_Res](https://github.com/fekoester/Shakespeare_Res): reservoirs vs. attention-enhanced reservoirs vs. transformers on character-level Shakespeare (the paper's small-scale comparison).
+- [AERes](https://github.com/fekoester/AERes): PyTorch library for attention-enhanced reservoir computing (arXiv:2312.16503).
+- [Causal-Convolution-Transformer-CCT](https://github.com/fekoester/Causal-Convolution-Transformer-CCT): a GPT with a causal-convolution path in every block.
+- [latent-class-priors-lm](https://github.com/fekoester/latent-class-priors-lm): do word-class priors help LM embeddings? A full, partly negative research record.
+- [MC_calc](https://github.com/fekoester/MC_calc): nonlinear memory capacity of a reservoir.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE).
